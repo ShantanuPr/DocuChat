@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { authRouter } from "./auth/routes.js";
 import { documentsRouter } from "./documents/routes.js";
+import { chatRouter } from "./chat/routes.js";
 import { errorHandler } from "./lib/http.js";
 
 export function createApp() {
@@ -18,6 +19,7 @@ export function createApp() {
   });
   app.use("/api/auth", authRouter);
   app.use("/api/documents", documentsRouter);
+  app.use("/api/chat", chatRouter);
 
   app.use(errorHandler);
   return app;

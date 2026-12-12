@@ -1,3 +1,5 @@
+# docker compose up --build
+# Needs a .env next to this file with ANTHROPIC_API_KEY and JWT_SECRET (see .env.example).
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -13,5 +15,31 @@ services:
       timeout: 3s
       retries: 20
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgres://docuchat:docuchat@db:5432/docuchat
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY in .env}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      # served over plain http on localhost; set to true behind https
+      COOKIE_SECURE: "false"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
 volumes:
   pgdata:
+  uploads:

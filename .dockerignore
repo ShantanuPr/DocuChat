@@ -1,0 +1,8 @@
+**/node_modules
+**/.next
+**/dist
+**/.model-cache
+**/uploads
+.env
+.git
+*.pdf

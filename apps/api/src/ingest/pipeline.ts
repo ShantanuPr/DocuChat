@@ -10,6 +10,8 @@ import { summarizeDocument } from "./summarize.js";
 // several in parallel would just make each one slower. Good enough for one box;
 // a real deployment would move this to a worker with a proper job table.
 const queue: string[] = [];
+// ~6 MB of text, roughly a 2,500 page book. Past that, one upload would hog the queue for minutes.
+const MAX_CHUNKS = 5000;
 let running = false;
 
 export function enqueue(documentId: string) {
@@ -63,6 +65,9 @@ async function processDocument(id: string) {
     const parsed = await parseFile(buffer, doc.mime);
     const chunks = chunkBlocks(parsed.blocks);
     if (!chunks.length) throw new Error("No text found in this file.");
+    if (chunks.length > MAX_CHUNKS) {
+      throw new Error(`This file has too much text (about ${Math.round(chunks.length * 1.2)}k characters). Split it into smaller files.`);
+    }
 
     // The name goes into the embedded text so "what does the travel policy say" finds the travel policy.
     const vectors = await embedPassages(chunks.map((c) => `${doc.name}\n${c.content}`));

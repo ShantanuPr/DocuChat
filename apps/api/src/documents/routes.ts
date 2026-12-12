@@ -16,6 +16,8 @@ const upload = multer({
   limits: { fileSize: config.maxUploadMb * 1024 * 1024, files: 1 },
 });
 
+const REMOVED_ANSWER = "This answer was removed because a document it was based on has been deleted.";
+
 const idParam = z.object({ id: z.string().uuid("Document not found") });
 
 const DOC_COLUMNS = `id, name, mime, version, status, error, size_bytes, page_count, chunk_count,
@@ -71,15 +73,26 @@ documentsRouter.post("/:id/versions", upload.single("file"), async (req, res) =>
   res.status(201).json(await newVersion(userId, id, file));
 });
 
+// Delete means gone: the document row, its chunks (cascade), any file still
+// waiting to be processed, and every chat answer that quoted it.
 documentsRouter.delete("/:id", async (req, res) => {
   const { id } = idParam.parse(req.params);
-  const { rows } = await pool.query<{ pending_path: string | null }>(
-    "DELETE FROM documents WHERE id = $1 AND user_id = $2 RETURNING pending_path",
-    [id, currentUser(req)],
-  );
-  if (!rows[0]) throw new HttpError(404, "Document not found");
-  // chunks go with the row (ON DELETE CASCADE); the raw file is only kept until it's processed
-  await removeFile(rows[0].pending_path);
+  const userId = currentUser(req);
+  const pendingPath = await withTransaction(async (client) => {
+    const { rows } = await client.query<{ pending_path: string | null }>(
+      "DELETE FROM documents WHERE id = $1 AND user_id = $2 RETURNING pending_path",
+      [id, userId],
+    );
+    if (!rows[0]) throw new HttpError(404, "Document not found");
+    await client.query(
+      `UPDATE messages SET content = $3, status = 'removed', citations = '[]'
+       WHERE user_id = $2 AND id IN (SELECT message_id FROM message_sources WHERE document_id = $1)`,
+      [id, userId, REMOVED_ANSWER],
+    );
+    await client.query("DELETE FROM message_sources WHERE document_id = $1", [id]);
+    return rows[0].pending_path;
+  });
+  await removeFile(pendingPath);
   res.json({ ok: true });
 });
 
